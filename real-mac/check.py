@@ -72,13 +72,24 @@ class Check:
         """用“归档实用工具”解压，和客户双击一样。它和 ditto 对权限的处理不同。"""
         inside = folder / path.name
         shutil.copy(path, inside)
-        sh("open", "-a", "Archive Utility", inside, timeout=60)
-        last, same, end = None, 0, time.time() + 180
-        while time.time() < end and same < 4:
-            time.sleep(1)
-            now = [(str(f), f.lstat().st_size) for f in sorted(folder.rglob("*")) if f != inside and f.name != ".DS_Store"]
-            same = same + 1 if now and now == last else 0
-            last = now
+        last = None
+        for _ in range(3):
+            # 上一次解压后它会自己退出，正在退出时收到的请求会丢失
+            for _ in range(30):
+                if sh("pgrep", "-x", "Archive Utility")[0]:
+                    break
+                time.sleep(1)
+            sh("open", "-a", "Archive Utility", inside, timeout=60)
+            same, end = 0, time.time() + 30
+            while same < 4 and time.time() < end:
+                time.sleep(1)
+                now = [(str(f), f.lstat().st_size) for f in sorted(folder.rglob("*")) if f != inside and f.name != ".DS_Store"]
+                same = same + 1 if now and now == last else 0
+                if now != last:
+                    end = time.time() + 30  # 还在写文件，继续等
+                last = now
+            if last:
+                break
         inside.unlink()
         if last:
             self.add("ok", "解压成功（和客户双击解压的方式相同）")
