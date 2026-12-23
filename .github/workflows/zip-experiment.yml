@@ -1,16 +1,25 @@
-name: 临时：待发布的两个包
+name: 临时：codex 主界面
 on: {push: {branches: [claude/zip-experiment]}}
 permissions: {contents: read}
 jobs:
   test:
     strategy:
       fail-fast: false
-      matrix: {os: [macos-15, macos-15-intel]}
+      matrix: {os: [macos-15, macos-26, macos-15-intel]}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
-      - run: shasum -a 256 t/*.zip; python3 real-mac/check.py t --seconds 15
-      - if: always()
-        uses: actions/upload-artifact@v4
-        with: {name: "result-${{ matrix.os }}", path: result}
+      - run: |
+          mkdir -p ~/.codex; printf 'model_provider = "honknet"\nmodel = "gpt-5.6-sol"\n' > ~/.codex/config.toml
+          shasum -a 256 t/Codex*.zip
+          python3 real-mac/check.py t/Codex*.zip --seconds 15; echo "EXIT $?"
+          echo "== 直接创建主界面"
+          ditto -x -k t/Codex*.zip x; cd x/*/macos
+          cat > gui.py <<'PY'
+          import sys,time,tkinter as tk,TokenModelSwitch as app
+          root=tk.Tk(); a=app.TokenModelSwitchApp(root); end=time.time()+3
+          while time.time()<end: root.update(); time.sleep(.05)
+          print("主界面正常", sys.version.split()[0], "Tk", root.tk.call("info","patchlevel"), root.winfo_width(), root.winfo_height(), a.current_provider.cget("text"))
+          PY
+          for v in 3.12 3.13 3.14 3.15; do /Library/Frameworks/Python.framework/Versions/$v/bin/python3 gui.py 2>&1 | tail -1; done
