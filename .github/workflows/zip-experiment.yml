@@ -1,0 +1,20 @@
+name: 临时：zip 权限实测
+on: {push: {branches: [claude/zip-experiment]}}
+permissions: {contents: read}
+jobs:
+  zip:
+    runs-on: macos-15-intel
+    timeout-minutes: 10
+    steps:
+      - run: |
+          sw_vers -productVersion
+          curl -fsSL -o claude.zip https://github.com/Frog1205/claude-desktop-model-launcher/releases/download/v1.0.0/claude-desktop-model-launcher-mac-apple-silicon.zip
+          curl -fsSL -o codex.zip https://github.com/Frog1205/codex-three-provider-switcher/releases/download/v1.3.0/Codex-Three-Provider-Switcher-macOS-AppleSilicon-V_1.3_260829.02.zip
+          for z in claude codex; do
+            mkdir -p d-$z u-$z a-$z
+            ditto -x -k $z.zip d-$z || echo "ditto 退出 $?"
+            unzip -q $z.zip -d u-$z || echo "unzip 退出 $?"
+            cp $z.zip a-$z/; open -a "Archive Utility" a-$z/$z.zip || echo "open 退出 $?"
+          done
+          sleep 15
+          for d in d-claude u-claude a-claude d-codex u-codex a-codex; do echo "RESULT $d"; find $d -name '*.command' -exec ls -l {} \; ; find $d -type f | wc -l; done
