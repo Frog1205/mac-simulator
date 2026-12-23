@@ -1,0 +1,78 @@
+# 在 GitHub 的云端真 Mac 上安装并启动软件，查闪退、签名和芯片问题。
+# 手动用：Actions → 真 Mac 测试 → Run workflow，填安装包的下载地址。
+# 其他仓库调用：见 real-mac/README.md。
+name: 真 Mac 测试
+
+on:
+  workflow_dispatch:
+    inputs:
+      url:
+        description: 安装包下载地址（https，zip / dmg / pkg）
+        required: true
+        type: string
+      macs:
+        description: 用哪种 Mac 测
+        type: choice
+        default: 两种都测
+        options: [两种都测, 只测 Apple 芯片, 只测 Intel]
+      seconds:
+        description: 启动后观察几秒
+        type: number
+        default: 20
+  workflow_call:
+    inputs:
+      url:
+        type: string
+        default: ''
+      artifact:
+        description: 同一次运行里上传的安装包 artifact 名称，和 url 二选一
+        type: string
+        default: ''
+      macs:
+        type: string
+        default: 两种都测
+      seconds:
+        type: number
+        default: 20
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: ${{ matrix.os == 'macos-15' && 'Apple 芯片' || 'Intel' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: ${{ fromJSON(inputs.macs == '只测 Apple 芯片' && '["macos-15"]' || inputs.macs == '只测 Intel' && '["macos-15-intel"]' || '["macos-15","macos-15-intel"]') }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          repository: Frog1205/mac-simulator
+          ref: ${{ github.repository == 'Frog1205/mac-simulator' && github.sha || 'main' }}
+          persist-credentials: false
+      - if: inputs.artifact != ''
+        uses: actions/download-artifact@v4
+        with:
+          name: ${{ inputs.artifact }}
+          path: package
+      - if: inputs.artifact == ''
+        name: 下载安装包
+        env:
+          URL: ${{ inputs.url }}
+        run: |
+          mkdir -p package
+          name=$(python3 -c 'import os,urllib.parse as u;print(os.path.basename(u.unquote(u.urlparse(os.environ["URL"]).path)))')
+          curl --fail --location --proto '=https' --retry 3 --max-time 600 --output "package/$name" -- "$URL"
+      - name: 安装、启动、检查
+        env:
+          SECONDS_TO_WATCH: ${{ inputs.seconds }}
+        run: python3 real-mac/check.py package --out result --seconds "$SECONDS_TO_WATCH"
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: mac-test-${{ matrix.os }}
+          path: result
+          if-no-files-found: ignore

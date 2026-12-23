@@ -10,3 +10,7 @@
 - `src/inspect.js`：zip、pkg、dmg 解析
 - `./build.sh`：改完源文件后合成 `index.html`
 - `test/all.sh`：全部测试，需要 playwright 和 python3
+
+## 在真 Mac 上测试
+
+练习机查安装包，真 Mac 测试查闪退。用法见 [real-mac/README.md](real-mac/README.md)。
