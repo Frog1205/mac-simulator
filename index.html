@@ -218,7 +218,7 @@ const guessArch=n=>/universal/i.test(n)?'universal':/arm64|aarch64|apple.?silico
 const AN={arm64:'只支持 Apple 芯片',x64:'只支持 Intel 芯片',universal:'通用版，两种芯片都原生支持'};
 async function run(f){
  const R=[],add=(s,t,d='')=>R.push({s,t,d}),ext=(f.name.match(/\.([^.]+)$/)||[])[1]?.toLowerCase()||'',pk={file:f.name,name:f.name.replace(/\.[^.]+$/,''),kind:ext,sign:'unver',arch:'universal',mine:true};
- const WINP='包里写了 755，但 zip 标记为 Windows 来源，解压时权限多半会被忽略。用 Python 打包的话，加一行 info.create_system = 3。',NOX='多半是在 Windows 上打的包，权限位丢了。请在 Mac 或 Linux 上重新压缩，或在打包脚本里设成 755。';
+ const WINP='包里写了 755，但 zip 标记为 Windows 来源，在 Mac 上双击解压时权限会被忽略（macOS 15 实测）。用 Python 打包的话，加一行 info.create_system = 3。',NOX='多半是在 Windows 上打的包，权限位丢了。请在 Mac 或 Linux 上重新压缩，或在打包脚本里设成 755。';
  const scr=(txt,name,exec,win)=>{if(exec===false){pk.noexec=true;add('bad',name+' 解压后没有执行权限','双击会提示没有访问权限。'+(win?WINP:NOX))}
   else if(exec)add('ok',name+' 有执行权限');
   if(/^#!.*\r|\r\n/.test(txt)){pk.crlf=true;add('bad',name+' 是 Windows 换行（CRLF）','Mac 会报 bad interpreter 或 command not found。请改成 LF 换行。')}else add('ok',name+' 换行格式正确');
@@ -228,7 +228,7 @@ async function run(f){
  if(ext==='zip'){
   const L=await zipList(f),info=L.filter(e=>/(^|\/)[^/]+\.app\/Contents\/Info\.plist$/.test(e.n)&&!e.n.startsWith('__MACOSX')).sort((a,b)=>a.n.length-b.n.length)[0];
   const cmds=L.filter(e=>/\.(command|sh)$/.test(e.n)&&!e.n.startsWith('__MACOSX'));
-  if(L.back)add('bad','zip 里的路径用了反斜杠','Mac 解压后可能没有文件夹，只剩一堆名字很长的文件。请不要用旧版 PowerShell 的 Compress-Archive 打包。');
+  if(L.back)add('warn','zip 里的路径用了反斜杠','在 macOS 15 上双击解压正常，但用 ditto 命令解压会没有文件夹，只剩名字很长的文件。旧版 PowerShell 的 Compress-Archive 会这样，同时也存不了执行权限。');
   if(info){const root=info.n.slice(0,-'Contents/Info.plist'.length),P=plist(await zipRead(f,info));pk.name=root.replace(/\/$/,'').split('/').pop().replace(/\.app$/,'');pk.app=true;
    add('ok','找到 App：'+pk.name+'.app',[P.CFBundleIdentifier,P.CFBundleShortVersionString&&'版本 '+P.CFBundleShortVersionString].filter(Boolean).join('，'));
    const ex=L.find(e=>e.n===root+'Contents/MacOS/'+P.CFBundleExecutable)||L.find(e=>e.n.startsWith(root+'Contents/MacOS/')&&!e.n.endsWith('/'));
