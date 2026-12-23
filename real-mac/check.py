@@ -49,11 +49,9 @@ class Check:
         kind = path.suffix.lower()
         if kind == ".zip":
             folder = Path(tempfile.mkdtemp(dir=self.work))
-            code, text = sh("ditto", "-x", "-k", path, folder)
-            if code:
-                return self.add("bad", "解压失败", text)
-            self.add("ok", "解压成功")
-            self.contents(folder, copy=True)
+            if not self.unzip(path, folder):
+                return self.add("bad", "解压失败", "文件可能损坏或没有下载完整。")
+            self.contents(folder)
         elif kind == ".dmg":
             mount = Path(tempfile.mkdtemp(dir=self.work))
             # 带许可协议的 dmg 会等待输入 Y
@@ -62,7 +60,7 @@ class Check:
                 return self.add("bad", "打不开 dmg", text[-500:])
             self.add("ok", "dmg 可以打开")
             try:
-                self.contents(mount, copy=True)
+                self.contents(mount)
             finally:
                 sh("hdiutil", "detach", "-force", mount)
         elif kind == ".pkg":
@@ -70,7 +68,27 @@ class Check:
         elif kind == ".command":
             self.script(path)
 
-    def contents(self, folder, copy):
+    def unzip(self, path, folder):
+        """用“归档实用工具”解压，和客户双击一样。它和 ditto 对权限的处理不同。"""
+        inside = folder / path.name
+        shutil.copy(path, inside)
+        sh("open", "-a", "Archive Utility", inside, timeout=60)
+        last, same, end = None, 0, time.time() + 180
+        while time.time() < end and same < 4:
+            time.sleep(1)
+            now = [(str(f), f.lstat().st_size) for f in sorted(folder.rglob("*")) if f != inside and f.name != ".DS_Store"]
+            same = same + 1 if now and now == last else 0
+            last = now
+        inside.unlink()
+        if last:
+            self.add("ok", "解压成功（和客户双击解压的方式相同）")
+            return True
+        code, _ = sh("ditto", "-x", "-k", path, folder)
+        if not code:
+            self.add("warn", "归档实用工具没有解压成功，改用了 ditto", "权限结果可能和客户看到的不同。")
+        return not code
+
+    def contents(self, folder):
         found = {".app": [], ".pkg": [], ".dmg": [], ".command": []}
         for root, dirs, files in os.walk(folder):
             depth = len(Path(root).relative_to(folder).parts)
