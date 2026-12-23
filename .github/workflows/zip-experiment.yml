@@ -8,6 +8,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: |
+          mkdir -p t/app
           curl -fsSL -o t/app/Maccy.app.zip https://github.com/p0deje/Maccy/releases/download/2.0.0/Maccy.app.zip
           set +e
           for d in old new app; do python3 real-mac/check.py t/$d --seconds 8 --out r-$d; echo "EXIT $d $?"; done
