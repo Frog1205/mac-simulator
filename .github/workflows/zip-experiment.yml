@@ -1,19 +1,16 @@
-name: 临时：启动脚本实测
+name: 临时：待发布的两个包
 on: {push: {branches: [claude/zip-experiment]}}
 permissions: {contents: read}
 jobs:
-  zip:
-    runs-on: macos-15-intel
+  test:
+    strategy:
+      fail-fast: false
+      matrix: {os: [macos-15, macos-15-intel]}
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
-      - run: |
-          set +e
-          ditto -x -k t/codex.zip x; f=$(find "$PWD/x" -name '*.command'); ls -l "$f"
-          ls -d /Library/Frameworks/Python.framework/Versions/* ; which -a python3
-          echo "== 原样运行"
-          "$f" > run.log 2>&1 & sleep 12; cat run.log; pgrep -fl 'TokenModelSwitch.py|osascript'; pkill -f TokenModelSwitch.py; pkill osascript
-          echo "== 没有可用 Python 时的真实弹窗（4 秒后自动关闭）"
-          t="$(dirname "$f")/t.command"
-          sed -e 's#/Library/Frameworks#/nope#' -e 's/giving up after 300/giving up after 4/' -e 's#2>/dev/null)"$#)"#' "$f" > "$t"; chmod +x "$t"
-          s=$SECONDS; "$t"; echo "退出 $? 用时 $((SECONDS-s)) 秒"
+      - run: shasum -a 256 t/*.zip; python3 real-mac/check.py t --seconds 15
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with: {name: "result-${{ matrix.os }}", path: result}
